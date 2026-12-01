@@ -1,4 +1,3 @@
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -211,7 +210,10 @@ def run_discovery(db: Session, candidate_id: int):
                 report["excluded"] += 1
 
             elif result_type == "needs_review":
-                report["saved_needs_review"] += 1
+                if ingestion.get("saved"):
+                    report["saved_needs_review"] += 1
+                else:
+                    item["reason"] = ingestion.get("reason")
 
             report["jobs"].append(item)
 
