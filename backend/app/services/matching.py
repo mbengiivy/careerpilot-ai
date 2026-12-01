@@ -78,7 +78,8 @@ CAPABILITY_ALIASES = {
         "networking", "tcp/ip", "lan/wan", "vlan",
         "ospf", "bgp", "cisco", "mikrotik", "firewalls",
     ],
-    "Scripting": ["bash", "python", "scripting"],
+    "Scripting": ["bash", "shell scripting"],
+    "Python": ["python"],
     "AWS": [
         "aws", "ec2", "vpc", "s3", "iam", "lambda",
         "api gateway", "cloudfront", "sagemaker",
