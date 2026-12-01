@@ -1,4 +1,7 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -216,12 +219,6 @@ def generate_application_cv(
     }
 
 
-@router.get(
-    "/{application_id}",
-    response_model=ApplicationResponse,
-)
-
-
 @router.post("/{application_id}/generate-cover-letter")
 def generate_application_cover_letter(
     application_id: int,
@@ -326,6 +323,83 @@ def generate_application_cover_letter(
     }
 
 
+@router.get("/{application_id}/documents/{document_id}/download")
+def download_application_document(
+    application_id: int,
+    document_id: int,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    document = db.scalar(
+        select(ApplicationDocument).where(
+            ApplicationDocument.id == document_id,
+            ApplicationDocument.application_id == application_id,
+        )
+    )
+
+    if document is None:
+        raise HTTPException(status_code=404, detail="Application document not found")
+
+    generated_dir = Path("/app/documents/generated").resolve()
+    file_path = Path(document.file_path).resolve()
+
+    try:
+        file_path.relative_to(generated_dir)
+    except ValueError:
+        raise HTTPException(status_code=403, detail="Document path is not permitted")
+
+    if not file_path.is_file() or file_path.suffix.lower() != ".docx":
+        raise HTTPException(status_code=404, detail="Document file not found")
+
+    return FileResponse(
+        path=file_path,
+        filename=document.filename,
+        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    )
+
+
+@router.get("/{application_id}/documents")
+def list_application_documents(
+    application_id: int,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found",
+        )
+
+    documents = db.scalars(
+        select(ApplicationDocument)
+        .where(ApplicationDocument.application_id == application_id)
+        .order_by(ApplicationDocument.created_at.asc())
+    ).all()
+
+    return [
+        {
+            "id": document.id,
+            "application_id": document.application_id,
+            "document_type": document.document_type,
+            "filename": document.filename,
+            "content_sha256": document.content_sha256,
+            "file_size_bytes": document.file_size_bytes,
+            "validation_report": document.validation_report,
+            "created_at": document.created_at,
+        }
+        for document in documents
+    ]
+
+
+@router.get(
+    "/{application_id}",
+    response_model=ApplicationResponse,
+)
 def get_application(
     application_id: int,
     db: Session = Depends(get_db),
