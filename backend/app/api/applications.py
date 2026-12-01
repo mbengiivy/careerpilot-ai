@@ -1,3 +1,4 @@
+
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -9,23 +10,46 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.application import Application
 from app.models.application_document import ApplicationDocument
+from app.models.application_status_history import ApplicationStatusHistory
 from app.models.candidate import CandidateProfile
 from app.models.job import Job
-from app.models.resume_details import CandidateResumeDetails
 from app.models.job_match import JobMatch
-from app.schemas.application import ApplicationResponse
-from app.services.resume_generator import generate_tailored_cv
-from app.services.cover_letter_generator import generate_cover_letter
+from app.models.resume_details import CandidateResumeDetails
 from app.schemas.application import (
     ApplicationDecisionRequest,
     ApplicationResponse,
+    ApplicationStatusHistoryResponse,
     ApplicationSubmissionRequest,
 )
+from app.services.cover_letter_generator import generate_cover_letter
+from app.services.resume_generator import generate_tailored_cv
+
 
 router = APIRouter(
     prefix="/applications",
     tags=["Applications"],
 )
+
+
+def _record_status_change(
+    db: Session,
+    application: Application,
+    new_status: str,
+    note: str | None = None,
+) -> None:
+    """Update an application's status and record the transition."""
+    previous_status = application.status
+
+    application.status = new_status
+
+    db.add(
+        ApplicationStatusHistory(
+            application_id=application.id,
+            from_status=previous_status,
+            to_status=new_status,
+            note=note,
+        )
+    )
 
 
 @router.post(
@@ -39,10 +63,7 @@ def create_application_from_match(
     match = db.get(JobMatch, match_id)
 
     if match is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Job match not found",
-        )
+        raise HTTPException(status_code=404, detail="Job match not found")
 
     candidate = db.get(CandidateProfile, match.candidate_id)
     job = db.get(Job, match.job_id)
@@ -76,10 +97,22 @@ def create_application_from_match(
     )
 
     db.add(application)
+    db.flush()
+
+    db.add(
+        ApplicationStatusHistory(
+            application_id=application.id,
+            from_status=None,
+            to_status="draft",
+            note="Application created",
+        )
+    )
+
     db.commit()
     db.refresh(application)
 
     return application
+
 
 @router.post(
     "/{application_id}/approve",
@@ -93,10 +126,7 @@ def approve_application(
     application = db.get(Application, application_id)
 
     if application is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Application not found",
-        )
+        raise HTTPException(status_code=404, detail="Application not found")
 
     if application.status != "pending_approval":
         raise HTTPException(
@@ -104,14 +134,21 @@ def approve_application(
             detail="Only applications pending approval can be approved",
         )
 
-    application.status = "approved"
     application.approved_at = datetime.now(timezone.utc)
     application.approval_note = payload.approval_note
+
+    _record_status_change(
+        db,
+        application,
+        "approved",
+        payload.approval_note,
+    )
 
     db.commit()
     db.refresh(application)
 
     return application
+
 
 @router.post(
     "/{application_id}/reject",
@@ -125,10 +162,7 @@ def reject_application(
     application = db.get(Application, application_id)
 
     if application is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Application not found",
-        )
+        raise HTTPException(status_code=404, detail="Application not found")
 
     if application.status != "pending_approval":
         raise HTTPException(
@@ -136,14 +170,21 @@ def reject_application(
             detail="Only applications pending approval can be rejected",
         )
 
-    application.status = "rejected"
     application.rejected_at = datetime.now(timezone.utc)
     application.approval_note = payload.approval_note
+
+    _record_status_change(
+        db,
+        application,
+        "rejected",
+        payload.approval_note,
+    )
 
     db.commit()
     db.refresh(application)
 
     return application
+
 
 @router.get(
     "/candidate/{candidate_id}",
@@ -168,7 +209,6 @@ def list_candidate_applications(
     )
 
     return db.scalars(statement).all()
-
 
 
 @router.post("/{application_id}/generate-cv")
@@ -299,13 +339,19 @@ def generate_application_cover_letter(
         raise HTTPException(status_code=404, detail="Application not found")
 
     if application.status != "draft":
-        raise HTTPException(status_code=409, detail="Only draft applications can generate documents")
+        raise HTTPException(
+            status_code=409,
+            detail="Only draft applications can generate documents",
+        )
 
     candidate = db.get(CandidateProfile, application.candidate_id)
     job = db.get(Job, application.job_id)
 
     if candidate is None or job is None:
-        raise HTTPException(status_code=404, detail="Candidate or job record not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate or job record not found",
+        )
 
     if job.status != "discovered":
         raise HTTPException(status_code=409, detail="Job is no longer available")
@@ -325,10 +371,16 @@ def generate_application_cover_letter(
     breakdown = match.breakdown or {}
 
     if breakdown.get("eligibility") not in {"eligible", "likely_eligible"}:
-        raise HTTPException(status_code=409, detail="Application does not meet eligibility requirements")
+        raise HTTPException(
+            status_code=409,
+            detail="Application does not meet eligibility requirements",
+        )
 
     if breakdown.get("priority") == "Do Not Apply":
-        raise HTTPException(status_code=409, detail="This job is marked Do Not Apply")
+        raise HTTPException(
+            status_code=409,
+            detail="This job is marked Do Not Apply",
+        )
 
     resume_details = db.scalar(
         select(CandidateResumeDetails).where(
@@ -337,7 +389,10 @@ def generate_application_cover_letter(
     )
 
     if resume_details is None:
-        raise HTTPException(status_code=404, detail="Candidate resume details not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate resume details not found",
+        )
 
     try:
         generated = generate_cover_letter(
@@ -411,15 +466,21 @@ def download_application_document(
     )
 
     if document is None:
-        raise HTTPException(status_code=404, detail="Application document not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Application document not found",
+        )
 
     generated_dir = Path("/app/documents/generated").resolve()
     file_path = Path(document.file_path).resolve()
 
     try:
         file_path.relative_to(generated_dir)
-    except ValueError:
-        raise HTTPException(status_code=403, detail="Document path is not permitted")
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="Document path is not permitted",
+        ) from exc
 
     if not file_path.is_file() or file_path.suffix.lower() != ".docx":
         raise HTTPException(status_code=404, detail="Document file not found")
@@ -427,7 +488,10 @@ def download_application_document(
     return FileResponse(
         path=file_path,
         filename=document.filename,
-        media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        media_type=(
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document"
+        ),
     )
 
 
@@ -439,10 +503,7 @@ def list_application_documents(
     application = db.get(Application, application_id)
 
     if application is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Application not found",
-        )
+        raise HTTPException(status_code=404, detail="Application not found")
 
     documents = db.scalars(
         select(ApplicationDocument)
@@ -538,8 +599,81 @@ def request_application_approval(
                 detail=f"{document_type} is missing required content validation",
             )
 
-    application.status = "pending_approval"
     application.approval_requested_at = datetime.now(timezone.utc)
+
+    _record_status_change(
+        db,
+        application,
+        "pending_approval",
+        "Approval requested",
+    )
+
+    db.commit()
+    db.refresh(application)
+
+    return application
+
+
+@router.get(
+    "/{application_id}/history",
+    response_model=list[ApplicationStatusHistoryResponse],
+)
+def get_application_status_history(
+    application_id: int,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    statement = (
+        select(ApplicationStatusHistory)
+        .where(
+            ApplicationStatusHistory.application_id == application_id
+        )
+        .order_by(
+            ApplicationStatusHistory.changed_at.asc(),
+            ApplicationStatusHistory.id.asc(),
+        )
+    )
+
+    return db.scalars(statement).all()
+
+
+@router.post(
+    "/{application_id}/submit",
+    response_model=ApplicationResponse,
+)
+def submit_application(
+    application_id: int,
+    request: ApplicationSubmissionRequest,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    if application.status != "approved":
+        raise HTTPException(
+            status_code=409,
+            detail="Only approved applications can be submitted",
+        )
+
+    application.submitted_at = datetime.now(timezone.utc)
+    application.submission_reference = (
+        request.submission_reference.strip()
+        if request.submission_reference
+        else None
+    )
+
+    _record_status_change(
+        db,
+        application,
+        "submitted",
+        "Submission recorded",
+    )
 
     db.commit()
     db.refresh(application)
@@ -558,44 +692,7 @@ def get_application(
     application = db.get(Application, application_id)
 
     if application is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Application not found",
-        )
+        raise HTTPException(status_code=404, detail="Application not found")
 
     return application
-@router.post(
-    "/{application_id}/submit",
-    response_model=ApplicationResponse,
-)
-def submit_application(
-    application_id: int,
-    request: ApplicationSubmissionRequest,
-    db: Session = Depends(get_db),
-):
-    application = db.get(Application, application_id)
 
-    if application is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Application not found",
-        )
-
-    if application.status != "approved":
-        raise HTTPException(
-            status_code=409,
-            detail="Only approved applications can be submitted",
-        )
-
-    application.status = "submitted"
-    application.submitted_at = datetime.now(timezone.utc)
-    application.submission_reference = (
-        request.submission_reference.strip()
-        if request.submission_reference
-        else None
-    )
-
-    db.commit()
-    db.refresh(application)
-
-    return application

@@ -1,12 +1,16 @@
-from fastapi import FastAPI
-from sqlalchemy import text
 
-from app.database import Base, engine
+from fastapi import FastAPI
+from sqlalchemy import select, text
+
+from app.database import Base, SessionLocal, engine
 
 from app.models.candidate import CandidateProfile
 from app.models.resume_details import CandidateResumeDetails
 from app.models.job import Job
 from app.models.job_match import JobMatch
+from app.models.application import Application
+from app.models.application_document import ApplicationDocument
+from app.models.application_status_history import ApplicationStatusHistory
 
 from app.api.candidates import router as candidates_router
 from app.api.resume_details import router as resume_details_router
@@ -21,19 +25,130 @@ from app.api.page_scraping import router as page_scraping_router
 from app.api.job_validation import router as job_validation_router
 from app.api.job_ingestion import router as job_ingestion_router
 from app.api.discovery import router as discovery_router
-from app.models.application import Application
-from app.models.application_document import ApplicationDocument
-from app.models.application import Application
 from app.api.applications import router as applications_router
 
 
+# Create any database tables that do not already exist.
 Base.metadata.create_all(bind=engine)
+
+
+def backfill_application_status_history():
+    """
+    Build an initial history for applications created before
+    application status tracking was introduced.
+
+    Applications that already have history are left unchanged.
+    """
+    with SessionLocal() as db:
+        applications = db.scalars(select(Application)).all()
+
+        for application in applications:
+            existing_history_id = db.scalar(
+                select(ApplicationStatusHistory.id)
+                .where(
+                    ApplicationStatusHistory.application_id == application.id
+                )
+                .limit(1)
+            )
+
+            if existing_history_id is not None:
+                continue
+
+            events = []
+
+            if application.created_at:
+                events.append(
+                    (
+                        application.created_at,
+                        "draft",
+                        "Application created",
+                    )
+                )
+
+            if application.approval_requested_at:
+                events.append(
+                    (
+                        application.approval_requested_at,
+                        "pending_approval",
+                        "Approval requested",
+                    )
+                )
+
+            if application.approved_at:
+                events.append(
+                    (
+                        application.approved_at,
+                        "approved",
+                        application.approval_note,
+                    )
+                )
+
+            if application.rejected_at:
+                events.append(
+                    (
+                        application.rejected_at,
+                        "rejected",
+                        application.approval_note,
+                    )
+                )
+
+            if application.submitted_at:
+                events.append(
+                    (
+                        application.submitted_at,
+                        "submitted",
+                        "Submission recorded",
+                    )
+                )
+
+            events.sort(key=lambda event: event[0])
+
+            previous_status = None
+            history_records = []
+
+            for changed_at, new_status, note in events:
+                history_records.append(
+                    ApplicationStatusHistory(
+                        application_id=application.id,
+                        from_status=previous_status,
+                        to_status=new_status,
+                        note=note,
+                        changed_at=changed_at,
+                    )
+                )
+
+                previous_status = new_status
+
+            # Preserve the current status even if it cannot be reconstructed
+            # from the existing timestamp fields.
+            if previous_status != application.status:
+                history_records.append(
+                    ApplicationStatusHistory(
+                        application_id=application.id,
+                        from_status=previous_status,
+                        to_status=application.status,
+                        note="Existing status recorded during history initialization",
+                        changed_at=(
+                            application.updated_at or application.created_at
+                        ),
+                    )
+                )
+
+            if history_records:
+                db.add_all(history_records)
+
+        db.commit()
+
+
+backfill_application_status_history()
+
 
 app = FastAPI(
     title="CareerPilot AI API",
     description="AI-powered job discovery and application assistant",
-    version="0.7.0",
+    version="0.8.0",
 )
+
 
 app.include_router(candidates_router)
 app.include_router(resume_details_router)
@@ -48,6 +163,7 @@ app.include_router(job_validation_router)
 app.include_router(job_ingestion_router)
 app.include_router(discovery_router)
 app.include_router(applications_router)
+
 
 @app.get("/")
 def root():
