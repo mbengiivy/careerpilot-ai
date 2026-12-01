@@ -8,3 +8,4 @@ python-docx
 pwdlib[argon2]
 PyJWT
 email-validator
+pytest>=8.0,<9.0

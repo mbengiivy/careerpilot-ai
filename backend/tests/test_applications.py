@@ -1,0 +1,247 @@
+def test_unauthenticated_application_access_is_rejected(client):
+    response = client.get("/applications/1")
+
+    assert response.status_code == 401
+
+
+def test_candidate_can_access_own_application(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/1",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["candidate_id"] == 2
+
+
+def test_candidate_cannot_access_another_application(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/2",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_can_list_own_applications(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/candidate/2",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 200
+
+    applications = response.json()
+
+    assert len(applications) == 1
+    assert applications[0]["candidate_id"] == 2
+
+
+def test_candidate_cannot_list_another_candidates_applications(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/candidate/1",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_can_list_own_documents(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/1/documents",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["document_type"] == "tailored_cv"
+
+
+def test_candidate_cannot_list_another_applications_documents(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/2/documents",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_can_read_own_application_history(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/1/history",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+
+
+def test_candidate_cannot_read_another_applications_history(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/2/history",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_cannot_download_another_applications_document(
+    client,
+    candidate_headers,
+):
+    response = client.get(
+        "/applications/2/documents/2/download",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_cannot_approve_application(
+    client,
+    candidate_headers,
+):
+    response = client.post(
+        "/applications/1/approve",
+        headers=candidate_headers,
+        json={},
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_cannot_reject_application(
+    client,
+    candidate_headers,
+):
+    response = client.post(
+        "/applications/1/reject",
+        headers=candidate_headers,
+        json={},
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_cannot_create_application_from_another_candidates_match(
+    client,
+    candidate_headers,
+):
+    response = client.post(
+        "/applications/from-match/2",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 403
+
+
+def test_candidate_can_use_own_match(
+    client,
+    candidate_headers,
+):
+    response = client.post(
+        "/applications/from-match/1",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["candidate_id"] == 2
+
+
+def test_candidate_cannot_submit_draft_application(
+    client,
+    candidate_headers,
+):
+    response = client.post(
+        "/applications/1/submit",
+        headers=candidate_headers,
+        json={"submission_reference": "TEST-REFERENCE"},
+    )
+
+    assert response.status_code == 409
+
+
+def test_reviewer_can_access_application(
+    client,
+    reviewer_headers,
+):
+    response = client.get(
+        "/applications/2",
+        headers=reviewer_headers,
+    )
+
+    assert response.status_code == 200
+
+
+def test_reviewer_can_access_application_documents(
+    client,
+    reviewer_headers,
+):
+    response = client.get(
+        "/applications/2/documents",
+        headers=reviewer_headers,
+    )
+
+    assert response.status_code == 200
+
+
+def test_reviewer_can_access_application_history(
+    client,
+    reviewer_headers,
+):
+    response = client.get(
+        "/applications/2/history",
+        headers=reviewer_headers,
+    )
+
+    assert response.status_code == 200
+
+
+def test_reviewer_cannot_approve_draft_application(
+    client,
+    reviewer_headers,
+):
+    response = client.post(
+        "/applications/1/approve",
+        headers=reviewer_headers,
+        json={"approval_note": "Automated test"},
+    )
+
+    assert response.status_code == 409
+
+
+def test_reviewer_cannot_submit_draft_application(
+    client,
+    reviewer_headers,
+):
+    response = client.post(
+        "/applications/1/submit",
+        headers=reviewer_headers,
+        json={"submission_reference": "TEST-REFERENCE"},
+    )
+
+    assert response.status_code == 409
