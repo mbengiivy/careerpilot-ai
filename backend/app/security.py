@@ -1,3 +1,4 @@
+
 import os
 from datetime import datetime, timedelta, timezone
 
@@ -27,7 +28,6 @@ ACCESS_TOKEN_EXPIRE_MINUTES = int(
 )
 
 password_hash = PasswordHash.recommended()
-
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
@@ -226,6 +226,12 @@ def authorize_discovery_access(
     if current_user.role == "reviewer":
         return current_user
 
+    if current_user.role != "candidate":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Discovery access denied",
+        )
+
     if current_user.candidate_id is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -234,17 +240,20 @@ def authorize_discovery_access(
 
     requested_candidate_id = request.query_params.get("candidate_id")
 
-    if requested_candidate_id is None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Provide your candidate_id when running discovery",
-        )
+    if requested_candidate_id is not None:
+        try:
+            requested_id = int(requested_candidate_id)
+        except ValueError:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid candidate_id",
+            )
 
-    if int(requested_candidate_id) != current_user.candidate_id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You cannot run discovery for another candidate",
-        )
+        if requested_id != current_user.candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot run discovery for another candidate",
+            )
 
     return current_user
 
