@@ -5,3 +5,6 @@ psycopg[binary]
 pydantic-settings
 httpx
 python-docx
+pwdlib[argon2]
+PyJWT
+email-validator

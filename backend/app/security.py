@@ -1,0 +1,265 @@
+import os
+from datetime import datetime, timedelta, timezone
+
+import jwt
+from pwdlib import PasswordHash
+
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.application import Application
+from app.models.job_match import JobMatch
+from app.models.user import User
+
+
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+
+if not JWT_SECRET_KEY:
+    raise RuntimeError(
+        "JWT_SECRET_KEY is missing. Configure it in your environment."
+    )
+
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+ACCESS_TOKEN_EXPIRE_MINUTES = int(
+    os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60")
+)
+
+password_hash = PasswordHash.recommended()
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def hash_password(password: str) -> str:
+    return password_hash.hash(password)
+
+
+def verify_password(password: str, hashed_password: str) -> bool:
+    return password_hash.verify(password, hashed_password)
+
+
+def create_access_token(user: User) -> str:
+    expires_at = datetime.now(timezone.utc) + timedelta(
+        minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+
+    payload = {
+        "sub": str(user.id),
+        "role": user.role,
+        "exp": expires_at,
+        "iat": datetime.now(timezone.utc),
+    }
+
+    return jwt.encode(
+        payload,
+        JWT_SECRET_KEY,
+        algorithm=JWT_ALGORITHM,
+    )
+
+
+def get_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        bearer_scheme
+    ),
+    db: Session = Depends(get_db),
+) -> User:
+    unauthorized = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication required or token is invalid",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+    if credentials is None:
+        raise unauthorized
+
+    try:
+        payload = jwt.decode(
+            credentials.credentials,
+            JWT_SECRET_KEY,
+            algorithms=[JWT_ALGORITHM],
+        )
+
+        subject = payload.get("sub")
+
+        if not subject:
+            raise unauthorized
+
+        user_id = int(subject)
+
+    except (jwt.InvalidTokenError, TypeError, ValueError):
+        raise unauthorized
+
+    user = db.get(User, user_id)
+
+    if user is None or not user.is_active:
+        raise unauthorized
+
+    return user
+
+
+def require_reviewer(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role != "reviewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Reviewer access required",
+        )
+
+    return current_user
+
+
+def authorize_candidate_access(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role == "reviewer":
+        return current_user
+
+    candidate_id = request.path_params.get("candidate_id")
+
+    if candidate_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only reviewers can list or create candidate profiles",
+        )
+
+    if current_user.candidate_id != int(candidate_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot access another candidate's profile",
+        )
+
+    return current_user
+
+
+def authorize_application_access(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    path = request.url.path
+
+    is_decision_endpoint = (
+        path.endswith("/approve") or path.endswith("/reject")
+    )
+
+    if is_decision_endpoint:
+        if current_user.role != "reviewer":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only reviewers can approve or reject applications",
+            )
+
+        return current_user
+
+    if current_user.role == "reviewer":
+        return current_user
+
+    if current_user.candidate_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account is not linked to a candidate profile",
+        )
+
+    application_id = request.path_params.get("application_id")
+
+    if application_id is not None:
+        application = db.get(Application, int(application_id))
+
+        if application is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Application not found",
+            )
+
+        if application.candidate_id != current_user.candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot access another candidate's application",
+            )
+
+        return current_user
+
+    match_id = request.path_params.get("match_id")
+
+    if match_id is not None:
+        match = db.get(JobMatch, int(match_id))
+
+        if match is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Job match not found",
+            )
+
+        if match.candidate_id != current_user.candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot create an application from another candidate's match",
+            )
+
+        return current_user
+
+    candidate_id = request.path_params.get("candidate_id")
+
+    if candidate_id is not None:
+        if int(candidate_id) != current_user.candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot access another candidate's applications",
+            )
+
+        return current_user
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Application access denied",
+    )
+
+
+def authorize_discovery_access(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role == "reviewer":
+        return current_user
+
+    if current_user.candidate_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Candidate profile required",
+        )
+
+    requested_candidate_id = request.query_params.get("candidate_id")
+
+    if requested_candidate_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Provide your candidate_id when running discovery",
+        )
+
+    if int(requested_candidate_id) != current_user.candidate_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You cannot run discovery for another candidate",
+        )
+
+    return current_user
+
+
+def authorize_job_write(
+    request: Request,
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if request.method in {"GET", "HEAD", "OPTIONS"}:
+        return current_user
+
+    if current_user.role != "reviewer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Reviewer access required for job administration",
+        )
+
+    return current_user
