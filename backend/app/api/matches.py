@@ -29,9 +29,12 @@ def calculate_candidate_matches(
         )
 
     jobs = db.scalars(
-        select(Job).where(Job.status == "discovered")
-    ).all()
-
+    select(Job).where(
+        Job.status == "discovered",
+        Job.source != "manual_test",
+        ~Job.application_url.ilike("%example.com%"),
+    )
+).all()
     results = []
 
     for job in jobs:
@@ -80,9 +83,15 @@ def get_candidate_matches(
         )
 
     statement = (
-        select(JobMatch)
-        .where(JobMatch.candidate_id == candidate_id)
-        .order_by(JobMatch.score.desc())
+    select(JobMatch)
+    .join(Job, Job.id == JobMatch.job_id)
+    .where(
+        JobMatch.candidate_id == candidate_id,
+        Job.status == "discovered",
+        Job.source != "manual_test",
+        ~Job.application_url.ilike("%example.com%"),
     )
+    .order_by(JobMatch.score.desc())
+)
 
     return db.scalars(statement).all()
