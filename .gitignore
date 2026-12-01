@@ -1,0 +1,20 @@
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# OS files
+.DS_Store
+
+# Personal CV and generated application documents
+documents/base_cv/*
+!documents/base_cv/.gitkeep
+documents/generated/*
+!documents/generated/.gitkeep
