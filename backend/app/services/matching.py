@@ -282,14 +282,6 @@ def candidate_has_skill(candidate_skills, required_skill):
             for skill in candidate_normalized
         )
 
-    # Bash is sufficient evidence for basic scripting.
-    if required_skill == "Scripting":
-        return any(
-            contains_phrase(skill, "bash")
-            or contains_phrase(skill, "python")
-            for skill in candidate_normalized
-        )
-
     return False
 
 
