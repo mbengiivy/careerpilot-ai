@@ -1,8 +1,13 @@
-from fastapi import FastAPI, Depends
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import select, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import Base, SessionLocal, engine
 
+# Import models so SQLAlchemy registers all tables in metadata.
 from app.models.candidate import CandidateProfile
 from app.models.resume_details import CandidateResumeDetails
 from app.models.job import Job
@@ -37,19 +42,21 @@ from app.security import (
     authorize_candidate_access,
     authorize_discovery_access,
     authorize_job_write,
-    get_current_user,
     require_reviewer,
 )
 
 
-# Create new tables without altering existing tables or records.
-Base.metadata.create_all(bind=engine)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+
+logger = logging.getLogger("careerpilot")
 
 
 def backfill_application_status_history():
     """
-    Build an initial history for applications created before
-    application status tracking was introduced.
+    Build initial history for applications created before history tracking.
 
     Applications that already have history are left unchanged.
     """
@@ -130,7 +137,6 @@ def backfill_application_status_history():
                         changed_at=changed_at,
                     )
                 )
-
                 previous_status = new_status
 
             if previous_status != application.status:
@@ -155,59 +161,75 @@ def backfill_application_status_history():
         db.commit()
 
 
-# The new users table exists before accounts are provisioned.
-bootstrap_auth_users()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """
+    Initialise application dependencies in a controlled startup sequence.
+    """
+    logger.info("Starting CareerPilot AI API")
 
-backfill_application_status_history()
+    try:
+        # Create missing tables. This does not migrate existing schemas.
+        Base.metadata.create_all(bind=engine)
+        logger.info("Database tables verified")
+
+        # Provision configured candidate and reviewer accounts.
+        bootstrap_auth_users()
+        logger.info("Authentication accounts verified")
+
+        # Initialise history for older applications.
+        backfill_application_status_history()
+        logger.info("Application history backfill completed")
+
+    except Exception:
+        logger.exception("CareerPilot startup failed")
+        raise
+
+    yield
+
+    logger.info("CareerPilot AI API shutting down")
 
 
 app = FastAPI(
     title="CareerPilot AI API",
     description="AI-powered job discovery and application assistant",
     version="0.9.0",
+    lifespan=lifespan,
 )
 
 
 app.include_router(auth_router)
 
-# Candidate profile endpoints: owner or reviewer.
 app.include_router(
     candidates_router,
     dependencies=[Depends(authorize_candidate_access)],
 )
 
-# Resume details: owner or reviewer.
 app.include_router(
     resume_details_router,
     dependencies=[Depends(authorize_candidate_access)],
 )
 
-# Job listings remain readable by authenticated users.
-# Job creation and modification require reviewer access.
 app.include_router(
     jobs_router,
     dependencies=[Depends(authorize_job_write)],
 )
 
-# Candidate matching: owner or reviewer.
 app.include_router(
     matches_router,
     dependencies=[Depends(authorize_candidate_access)],
 )
 
-# Application endpoints: ownership checks and reviewer-only decisions.
 app.include_router(
     applications_router,
     dependencies=[Depends(authorize_application_access)],
 )
 
-# Candidate-specific discovery.
 app.include_router(
     discovery_router,
     dependencies=[Depends(authorize_discovery_access)],
 )
 
-# Administrative integrations and ingestion.
 app.include_router(
     sources_router,
     dependencies=[Depends(require_reviewer)],
@@ -254,13 +276,51 @@ def root():
 
 @app.get("/health")
 def health():
+    # Preserve the existing endpoint for compatibility.
     return {"status": "ok"}
+
+
+@app.get("/health/live")
+def liveness():
+    # Confirms that the API process is responding.
+    return {
+        "status": "alive",
+    }
+
+
+@app.get("/health/ready")
+def readiness():
+    # Confirms that the API can reach its database.
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+    except SQLAlchemyError:
+        logger.exception("Database readiness check failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable",
+        )
+
+    return {
+        "status": "ready",
+        "database": "connected",
+    }
 
 
 @app.get("/db-health")
 def database_health():
-    with engine.connect() as connection:
-        connection.execute(text("SELECT 1"))
+    # Preserve the original database health endpoint.
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+
+    except SQLAlchemyError:
+        logger.exception("Database health check failed")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable",
+        )
 
     return {
         "database": "connected",

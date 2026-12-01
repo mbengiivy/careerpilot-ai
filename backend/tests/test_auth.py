@@ -1,3 +1,4 @@
+
 def test_candidate_can_login(client):
     response = client.post(
         "/auth/login",
@@ -8,9 +9,7 @@ def test_candidate_can_login(client):
     )
 
     assert response.status_code == 200
-
     data = response.json()
-
     assert data["role"] == "candidate"
     assert data["candidate_id"] == 2
     assert data["token_type"] == "bearer"
@@ -27,9 +26,7 @@ def test_reviewer_can_login(client):
     )
 
     assert response.status_code == 200
-
     data = response.json()
-
     assert data["role"] == "reviewer"
     assert data["candidate_id"] is None
     assert data["access_token"]
@@ -61,6 +58,14 @@ def test_unknown_email_is_rejected(client):
 
 def test_auth_me_requires_authentication(client):
     response = client.get("/auth/me")
+    assert response.status_code == 401
+
+
+def test_auth_me_rejects_invalid_token(client):
+    response = client.get(
+        "/auth/me",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
 
     assert response.status_code == 401
 
@@ -72,9 +77,7 @@ def test_candidate_can_access_own_account(client, candidate_headers):
     )
 
     assert response.status_code == 200
-
     data = response.json()
-
     assert data["role"] == "candidate"
     assert data["candidate_id"] == 2
 
@@ -86,8 +89,6 @@ def test_reviewer_can_access_own_account(client, reviewer_headers):
     )
 
     assert response.status_code == 200
-
     data = response.json()
-
     assert data["role"] == "reviewer"
     assert data["candidate_id"] is None
