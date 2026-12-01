@@ -5,6 +5,9 @@ from pydantic import BaseModel, ConfigDict
 class ApplicationDecisionRequest(BaseModel):
     approval_note: str | None = None
 
+class ApplicationSubmissionRequest(BaseModel):
+    submission_reference: str | None = None
+
 class ApplicationResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

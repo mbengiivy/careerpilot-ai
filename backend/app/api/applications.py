@@ -19,8 +19,8 @@ from app.services.cover_letter_generator import generate_cover_letter
 from app.schemas.application import (
     ApplicationDecisionRequest,
     ApplicationResponse,
+    ApplicationSubmissionRequest,
 )
-
 
 router = APIRouter(
     prefix="/applications",
@@ -562,5 +562,40 @@ def get_application(
             status_code=404,
             detail="Application not found",
         )
+
+    return application
+@router.post(
+    "/{application_id}/submit",
+    response_model=ApplicationResponse,
+)
+def submit_application(
+    application_id: int,
+    request: ApplicationSubmissionRequest,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found",
+        )
+
+    if application.status != "approved":
+        raise HTTPException(
+            status_code=409,
+            detail="Only approved applications can be submitted",
+        )
+
+    application.status = "submitted"
+    application.submitted_at = datetime.now(timezone.utc)
+    application.submission_reference = (
+        request.submission_reference.strip()
+        if request.submission_reference
+        else None
+    )
+
+    db.commit()
+    db.refresh(application)
 
     return application
