@@ -90,6 +90,7 @@ def get_candidate_matches(
         Job.status == "discovered",
         Job.source != "manual_test",
         ~Job.application_url.ilike("%example.com%"),
+	JobMatch.breakdown["role_alignment"].as_float() > 0,
     )
     .order_by(JobMatch.score.desc())
 )
