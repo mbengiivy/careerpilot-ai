@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -394,6 +395,88 @@ def list_application_documents(
         }
         for document in documents
     ]
+
+
+@router.post(
+    "/{application_id}/request-approval",
+    response_model=ApplicationResponse,
+)
+def request_application_approval(
+    application_id: int,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    if application.status != "draft":
+        raise HTTPException(
+            status_code=409,
+            detail="Only draft applications can request approval",
+        )
+
+    documents = db.scalars(
+        select(ApplicationDocument).where(
+            ApplicationDocument.application_id == application_id
+        )
+    ).all()
+
+    documents_by_type = {
+        document.document_type: document
+        for document in documents
+    }
+
+    required_types = {
+        "tailored_cv",
+        "tailored_cover_letter",
+    }
+
+    missing = required_types - documents_by_type.keys()
+
+    if missing:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Required documents missing: {', '.join(sorted(missing))}",
+        )
+
+    for document_type in required_types:
+        report = documents_by_type[document_type].validation_report or {}
+
+        if not report or not all(
+            value is True
+            for key, value in report.items()
+            if key in {
+                "docx_readable",
+                "required_sections_present",
+                "source_cv_preserved",
+                "required_content_present",
+            }
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=f"{document_type} has not passed validation",
+            )
+
+        if not any(
+            report.get(key) is True
+            for key in {
+                "required_sections_present",
+                "required_content_present",
+            }
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=f"{document_type} is missing required content validation",
+            )
+
+    application.status = "pending_approval"
+    application.approval_requested_at = datetime.now(timezone.utc)
+
+    db.commit()
+    db.refresh(application)
+
+    return application
 
 
 @router.get(
