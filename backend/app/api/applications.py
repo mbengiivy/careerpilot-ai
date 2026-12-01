@@ -4,10 +4,13 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.application import Application
+from app.models.application_document import ApplicationDocument
 from app.models.candidate import CandidateProfile
 from app.models.job import Job
+from app.models.resume_details import CandidateResumeDetails
 from app.models.job_match import JobMatch
 from app.schemas.application import ApplicationResponse
+from app.services.resume_generator import generate_tailored_cv
 
 router = APIRouter(
     prefix="/applications",
@@ -92,6 +95,124 @@ def list_candidate_applications(
     )
 
     return db.scalars(statement).all()
+
+
+
+@router.post("/{application_id}/generate-cv")
+def generate_application_cv(
+    application_id: int,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+
+    if application.status != "draft":
+        raise HTTPException(
+            status_code=409,
+            detail="CV generation is only allowed for draft applications",
+        )
+
+    existing = db.scalar(
+        select(ApplicationDocument).where(
+            ApplicationDocument.application_id == application_id,
+            ApplicationDocument.document_type == "tailored_cv",
+        )
+    )
+
+    candidate = db.get(CandidateProfile, application.candidate_id)
+    job = db.get(Job, application.job_id)
+
+    if candidate is None or job is None:
+        raise HTTPException(status_code=404, detail="Candidate or job not found")
+
+    if job.status != "discovered":
+        raise HTTPException(status_code=409, detail="Job is no longer available")
+
+    match = db.scalar(
+        select(JobMatch)
+        .where(
+            JobMatch.candidate_id == application.candidate_id,
+            JobMatch.job_id == application.job_id,
+        )
+        .order_by(JobMatch.created_at.desc())
+    )
+
+    if match is None:
+        raise HTTPException(status_code=404, detail="Job match not found")
+
+    breakdown = match.breakdown or {}
+    eligibility = breakdown.get("eligibility")
+
+    if eligibility not in {"eligible", "likely_eligible"}:
+        raise HTTPException(
+            status_code=409,
+            detail=f"CV generation blocked: match eligibility is {eligibility}",
+        )
+
+    if breakdown.get("priority") == "Do Not Apply":
+        raise HTTPException(
+            status_code=409,
+            detail="CV generation blocked: match is marked Do Not Apply",
+        )
+
+    resume_details = db.scalar(
+        select(CandidateResumeDetails).where(
+            CandidateResumeDetails.candidate_id == candidate.id
+        )
+    )
+
+    if resume_details is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Candidate resume details not found",
+        )
+
+    try:
+        generated = generate_tailored_cv(
+            candidate=candidate,
+            job=job,
+            application_id=application_id,
+        )
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"CV generation failed: {exc}",
+        ) from exc
+
+    if existing:
+        document = existing
+        document.filename = generated["filename"]
+        document.file_path = generated["file_path"]
+        document.content_sha256 = generated["content_sha256"]
+        document.file_size_bytes = generated["file_size_bytes"]
+        document.validation_report = generated["validation_report"]
+    else:
+        document = ApplicationDocument(
+            application_id=application_id,
+            document_type="tailored_cv",
+            filename=generated["filename"],
+            file_path=generated["file_path"],
+            content_sha256=generated["content_sha256"],
+            file_size_bytes=generated["file_size_bytes"],
+            validation_report=generated["validation_report"],
+        )
+        db.add(document)
+
+    db.commit()
+    db.refresh(document)
+
+    return {
+        "id": document.id,
+        "application_id": document.application_id,
+        "document_type": document.document_type,
+        "filename": document.filename,
+        "file_path": document.file_path,
+        "content_sha256": document.content_sha256,
+        "file_size_bytes": document.file_size_bytes,
+        "validation_report": document.validation_report,
+    }
 
 
 @router.get(
