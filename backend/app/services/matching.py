@@ -500,11 +500,12 @@ def calculate_match(candidate, job):
         priority = "High Priority"
 
     elif (
-        final_score >= 65
-        and eligibility not in ["restricted", "location_mismatch"]
-        and experience_alignment != "senior_mismatch"
+    	role_score > 0
+    	and final_score >= 65
+    	and eligibility not in ["restricted", "location_mismatch"]
+    	and experience_alignment != "senior_mismatch"
     ):
-        priority = "Good Match"
+    	priority = "Good Match"
 
     else:
         priority = "Review"
