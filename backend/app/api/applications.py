@@ -16,6 +16,11 @@ from app.models.job_match import JobMatch
 from app.schemas.application import ApplicationResponse
 from app.services.resume_generator import generate_tailored_cv
 from app.services.cover_letter_generator import generate_cover_letter
+from app.schemas.application import (
+    ApplicationDecisionRequest,
+    ApplicationResponse,
+)
+
 
 router = APIRouter(
     prefix="/applications",
@@ -76,6 +81,69 @@ def create_application_from_match(
 
     return application
 
+@router.post(
+    "/{application_id}/approve",
+    response_model=ApplicationResponse,
+)
+def approve_application(
+    application_id: int,
+    payload: ApplicationDecisionRequest,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found",
+        )
+
+    if application.status != "pending_approval":
+        raise HTTPException(
+            status_code=409,
+            detail="Only applications pending approval can be approved",
+        )
+
+    application.status = "approved"
+    application.approved_at = datetime.now(timezone.utc)
+    application.approval_note = payload.approval_note
+
+    db.commit()
+    db.refresh(application)
+
+    return application
+
+@router.post(
+    "/{application_id}/reject",
+    response_model=ApplicationResponse,
+)
+def reject_application(
+    application_id: int,
+    payload: ApplicationDecisionRequest,
+    db: Session = Depends(get_db),
+):
+    application = db.get(Application, application_id)
+
+    if application is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Application not found",
+        )
+
+    if application.status != "pending_approval":
+        raise HTTPException(
+            status_code=409,
+            detail="Only applications pending approval can be rejected",
+        )
+
+    application.status = "rejected"
+    application.rejected_at = datetime.now(timezone.utc)
+    application.approval_note = payload.approval_note
+
+    db.commit()
+    db.refresh(application)
+
+    return application
 
 @router.get(
     "/candidate/{candidate_id}",
