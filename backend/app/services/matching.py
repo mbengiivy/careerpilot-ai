@@ -13,7 +13,6 @@ ROLE_ALIASES = {
     "devops engineer": [
         "devops engineer",
         "devops",
-        "platform engineer",
         "build and release engineer",
         "infrastructure automation engineer",
     ],
@@ -24,7 +23,6 @@ ROLE_ALIASES = {
     ],
     "infrastructure engineer": [
         "infrastructure engineer",
-        "systems engineer",
         "cloud infrastructure engineer",
         "platform infrastructure engineer",
     ],
