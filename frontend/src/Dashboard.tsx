@@ -7,7 +7,7 @@ import {
 import {
   createApplicationFromMatch, decideApplication, downloadApplicationDocument, generateApplicationDocument,
   getApplications, getApplicationDocuments, getCandidate, getJobs, getMatches,
-  requestApplicationApproval, type Application, type ApplicationDocument,
+  recordApplicationSubmission, requestApplicationApproval, type Application, type ApplicationDocument,
   type CandidateProfile, type Job, type JobMatch,
 } from "./api";
 
@@ -187,11 +187,11 @@ export default function Dashboard({ candidateId, onLogout }: DashboardProps) {
               <>
                 <button className="small-action" disabled={actionId === application.id}
                   onClick={() => void runAction(application.id, () => generateApplicationDocument(application.id, "cv"))}>
-                  {hasCv ? "Regenerate CV" : "Generate tailored CV"}
+                  {hasCv ? "Regenerate CV draft" : "Generate CV draft"}
                 </button>
                 <button className="small-action secondary-action" disabled={actionId === application.id}
                   onClick={() => void runAction(application.id, () => generateApplicationDocument(application.id, "cover-letter"))}>
-                  {hasLetter ? "Regenerate cover letter" : "Generate cover letter"}
+                  {hasLetter ? "Regenerate cover letter draft" : "Generate cover letter draft"}
                 </button>
                 <button className="small-action" disabled={actionId === application.id || !hasCv || !hasLetter}
                   title={!hasCv || !hasLetter ? "Generate both documents first" : "Send both documents for your review"}
@@ -201,9 +201,15 @@ export default function Dashboard({ candidateId, onLogout }: DashboardProps) {
               </>
             )}
             {application.status === "approved" && job && (
-              <a className="small-action" href={job.application_url} target="_blank" rel="noreferrer">
-                Apply on employer site <ExternalLink size={14} />
-              </a>
+              <>
+                <a className="small-action" href={job.application_url} target="_blank" rel="noreferrer">
+                  Open employer application <ExternalLink size={14} />
+                </a>
+                <button className="small-action secondary-action" disabled={actionId === application.id}
+                  onClick={() => { if (window.confirm("Have you completed the application on the employer site? This only updates CareerPilot; it will not submit anything.")) void runAction(application.id, () => recordApplicationSubmission(application.id)); }}>
+                  I applied — record submission
+                </button>
+              </>
             )}
           </div>
         )}
@@ -297,6 +303,7 @@ export default function Dashboard({ candidateId, onLogout }: DashboardProps) {
         <section className="application-stack">
           <div className="section-kicker">YOUR GENERATED FILES</div>
           <h3>Application documents</h3>
+          <p className="welcome-subtitle">Current CV and cover-letter files are generated from deterministic templates, not job-specific AI tailoring. Download and review each file carefully before using it.</p>
           {applications.filter((item) => (documents[item.id] || []).length > 0).map(renderApplication)}
           {!applications.some((item) => (documents[item.id] || []).length > 0) && <div className="panel empty-state">No generated documents yet. Start by preparing an application from one of your matches.</div>}
         </section>
