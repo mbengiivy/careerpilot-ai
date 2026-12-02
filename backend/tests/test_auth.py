@@ -16,7 +16,7 @@ def test_candidate_can_login(client):
     assert data["access_token"]
 
 
-def test_reviewer_can_login(client):
+def test_inactive_reviewer_cannot_login(client):
     response = client.post(
         "/auth/login",
         json={
@@ -25,11 +25,7 @@ def test_reviewer_can_login(client):
         },
     )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["role"] == "reviewer"
-    assert data["candidate_id"] is None
-    assert data["access_token"]
+    assert response.status_code == 401
 
 
 def test_invalid_password_is_rejected(client):
@@ -82,13 +78,10 @@ def test_candidate_can_access_own_account(client, candidate_headers):
     assert data["candidate_id"] == 2
 
 
-def test_reviewer_can_access_own_account(client, reviewer_headers):
+def test_inactive_reviewer_token_cannot_access_own_account(client, reviewer_headers):
     response = client.get(
         "/auth/me",
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
-    data = response.json()
-    assert data["role"] == "reviewer"
-    assert data["candidate_id"] is None
+    assert response.status_code == 401

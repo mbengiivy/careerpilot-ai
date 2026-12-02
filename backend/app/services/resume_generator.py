@@ -20,7 +20,7 @@ def replace_paragraph(paragraph, new_text):
         paragraph.add_run(new_text)
 
 
-def generate_tailored_cv(candidate, job, application_id: int) -> dict:
+def generate_tailored_cv(candidate, job, resume_details=None, application_id: int = 0) -> dict:
     if not BASE_CV.is_file():
         raise FileNotFoundError("Base CV was not found.")
 

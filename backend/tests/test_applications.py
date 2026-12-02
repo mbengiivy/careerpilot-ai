@@ -121,12 +121,28 @@ def test_candidate_cannot_download_another_applications_document(
     assert response.status_code == 403
 
 
-def test_candidate_cannot_approve_application(
+
+def test_candidate_can_reach_approval_for_own_application(
+    client,
+    candidate_headers,
+):
+    # The fixture application is still a draft, so authorization succeeds
+    # and the endpoint rejects the invalid state with 409.
+    response = client.post(
+        "/applications/1/approve",
+        headers=candidate_headers,
+        json={},
+    )
+
+    assert response.status_code == 409
+
+
+def test_candidate_cannot_approve_another_candidates_application(
     client,
     candidate_headers,
 ):
     response = client.post(
-        "/applications/1/approve",
+        "/applications/2/approve",
         headers=candidate_headers,
         json={},
     )
@@ -134,7 +150,7 @@ def test_candidate_cannot_approve_application(
     assert response.status_code == 403
 
 
-def test_candidate_cannot_reject_application(
+def test_candidate_can_reach_rejection_for_own_application(
     client,
     candidate_headers,
 ):
@@ -144,7 +160,7 @@ def test_candidate_cannot_reject_application(
         json={},
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 409
 
 
 def test_candidate_cannot_create_application_from_another_candidates_match(
@@ -185,7 +201,7 @@ def test_candidate_cannot_submit_draft_application(
     assert response.status_code == 409
 
 
-def test_reviewer_can_access_application(
+def test_inactive_reviewer_cannot_access_application(
     client,
     reviewer_headers,
 ):
@@ -194,10 +210,10 @@ def test_reviewer_can_access_application(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
-def test_reviewer_can_access_application_documents(
+def test_inactive_reviewer_cannot_access_application_documents(
     client,
     reviewer_headers,
 ):
@@ -206,10 +222,10 @@ def test_reviewer_can_access_application_documents(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
-def test_reviewer_can_access_application_history(
+def test_inactive_reviewer_cannot_access_application_history(
     client,
     reviewer_headers,
 ):
@@ -218,10 +234,10 @@ def test_reviewer_can_access_application_history(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
-def test_reviewer_cannot_approve_draft_application(
+def test_inactive_reviewer_cannot_approve_draft_application(
     client,
     reviewer_headers,
 ):
@@ -231,10 +247,10 @@ def test_reviewer_cannot_approve_draft_application(
         json={"approval_note": "Automated test"},
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 401
 
 
-def test_reviewer_cannot_submit_draft_application(
+def test_inactive_reviewer_cannot_submit_draft_application(
     client,
     reviewer_headers,
 ):
@@ -244,4 +260,34 @@ def test_reviewer_cannot_submit_draft_application(
         json={"submission_reference": "TEST-REFERENCE"},
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 401
+
+
+def test_single_candidate_account_can_approve_own_pending_application(
+    client,
+    candidate_headers,
+):
+    from app.database import SessionLocal
+    from app.models.application import Application
+
+    with SessionLocal() as db:
+        application = db.get(Application, 1)
+        application.status = "pending_approval"
+        db.commit()
+
+    response = client.post(
+        "/applications/1/approve",
+        headers=candidate_headers,
+        json={"approval_note": "Reviewed and approved by candidate"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+
+    # Restore the fixture state so this test does not affect other cases.
+    with SessionLocal() as db:
+        application = db.get(Application, 1)
+        application.status = "draft"
+        application.approved_at = None
+        application.approval_note = None
+        db.commit()

@@ -53,14 +53,13 @@ def test_candidate_cannot_create_profile(
     assert response.status_code == 403
 
 
-def test_reviewer_can_list_profiles(client, reviewer_headers):
+def test_inactive_reviewer_cannot_list_profiles(client, reviewer_headers):
     response = client.get(
         "/candidates/",
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
-    assert len(response.json()) == 2
+    assert response.status_code == 401
 
 
 def test_candidate_cannot_run_discovery_for_another_candidate(
@@ -104,7 +103,7 @@ def test_candidate_discovery_uses_own_profile(
     assert response.json()["candidate_id"] == 2
 
 
-def test_reviewer_must_supply_candidate_id_for_discovery(
+def test_inactive_reviewer_cannot_run_discovery_without_candidate_id(
     client,
     reviewer_headers,
 ):
@@ -113,10 +112,10 @@ def test_reviewer_must_supply_candidate_id_for_discovery(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 422
+    assert response.status_code == 401
 
 
-def test_reviewer_can_run_discovery_for_selected_candidate(
+def test_inactive_reviewer_cannot_run_discovery_for_selected_candidate(
     client,
     reviewer_headers,
     monkeypatch,
@@ -137,5 +136,4 @@ def test_reviewer_can_run_discovery_for_selected_candidate(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
-    assert response.json()["candidate_id"] == 1
+    assert response.status_code == 401

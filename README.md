@@ -1,11 +1,12 @@
 
 # CareerPilot AI
 
-An AI-powered job discovery and application automation platform built with n8n, Python, OpenAI and PostgreSQL, featuring intelligent job matching, tailored application generation and human-in-the-loop approval.
+A personal job discovery and application preparation platform built with Python, FastAPI, PostgreSQL and n8n. It includes job matching, deterministic DOCX application documents and candidate-controlled approval.
 
 ## Technology Stack
 
 - Backend: Python, FastAPI
+- Frontend: React, TypeScript and Vite
 - Database: PostgreSQL 17
 - Workflow automation: n8n
 - Containerisation: Docker and Docker Compose
@@ -55,7 +56,7 @@ Configure environment variables:
 cp .env.example .env
 ```
 
-Edit `.env` and supply the required credentials and secrets. Never commit `.env` to Git.
+Edit `.env` and supply the required credentials and secrets. No external AI API key is required for the current template-based document generation. Never commit `.env` to Git.
 
 Start the application:
 
@@ -113,6 +114,12 @@ docker compose down
 ```
 
 Avoid `docker compose down -v` unless you intentionally want to delete persistent volumes.
+
+## Application Documents and Approval
+
+CareerPilot currently generates DOCX application documents using deterministic templates and the candidate's stored profile and vacancy details. It does not call an external AI provider and does not require an AI API key. Generated documents must be reviewed by the candidate before requesting approval.
+
+The candidate uses one account to manage their profile, prepare applications, and approve or reject their own pending applications. CareerPilot does not submit applications to employers automatically; the candidate opens the employer's application page and records submission manually.
 
 ## Testing
 
