@@ -137,3 +137,50 @@ def test_inactive_reviewer_cannot_run_discovery_for_selected_candidate(
     )
 
     assert response.status_code == 401
+
+
+def test_automation_token_can_run_discovery_for_configured_candidate(
+    client,
+    monkeypatch,
+):
+    import app.api.discovery as discovery_module
+
+    captured = {}
+
+    def fake_run_discovery(db, candidate_id):
+        captured["candidate_id"] = candidate_id
+        return {"candidate_id": candidate_id, "status": "test"}
+
+    monkeypatch.setattr(discovery_module, "run_discovery", fake_run_discovery)
+
+    response = client.post(
+        "/discovery/run?candidate_id=2",
+        headers={"X-CareerPilot-Automation-Key": "test-automation-token-" + ("x" * 32)},
+    )
+
+    assert response.status_code == 200
+    assert captured["candidate_id"] == 2
+
+
+def test_automation_token_cannot_target_another_candidate(client):
+    response = client.post(
+        "/discovery/run?candidate_id=1",
+        headers={"X-CareerPilot-Automation-Key": "test-automation-token-" + ("x" * 32)},
+    )
+
+    assert response.status_code == 403
+
+
+def test_automation_token_cannot_access_unrelated_routes(client):
+    response = client.get(
+        "/candidates/2",
+        headers={"X-CareerPilot-Automation-Key": "test-automation-token-" + ("x" * 32)},
+    )
+
+    assert response.status_code == 401
+
+
+def test_automation_token_is_required_for_machine_access(client):
+    response = client.post("/discovery/run?candidate_id=2")
+
+    assert response.status_code == 401
