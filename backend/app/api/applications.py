@@ -286,8 +286,14 @@ def generate_application_cv(
         generated = generate_tailored_cv(
             candidate=candidate,
             job=job,
+            resume_details=resume_details,
             application_id=application_id,
         )
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=str(exc),
+        ) from exc
     except (OSError, ValueError) as exc:
         raise HTTPException(
             status_code=500,
