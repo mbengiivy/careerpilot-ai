@@ -56,7 +56,7 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(
         bearer_scheme
     ),
-    x_automation_token: str | None = Header(default=None),
+    x_automation_token: str | None = Header(default=None, alias="X-CareerPilot-Automation-Key"),
     db: Session = Depends(get_db),
 ) -> User:
     unauthorized = HTTPException(
