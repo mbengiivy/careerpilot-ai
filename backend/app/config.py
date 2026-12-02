@@ -18,8 +18,6 @@ class Settings(BaseSettings):
         ge=5,
         le=1440,
     )
-    OPENAI_API_KEY: str | None = None
-    OPENAI_MODEL: str = "gpt-4.1-mini"
 
 
 settings = Settings()
