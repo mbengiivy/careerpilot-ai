@@ -121,6 +121,25 @@ def test_candidate_cannot_download_another_applications_document(
     assert response.status_code == 403
 
 
+
+def test_cv_generation_requires_openai_configuration(
+    client,
+    candidate_headers,
+    monkeypatch,
+):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "OPENAI_API_KEY", None)
+
+    response = client.post(
+        "/applications/1/generate-cv",
+        headers=candidate_headers,
+    )
+
+    assert response.status_code == 503
+    assert "OPENAI_API_KEY" in response.json()["detail"]
+
+
 def test_candidate_can_reach_approval_for_own_application(
     client,
     candidate_headers,
