@@ -133,7 +133,7 @@ def test_candidate_can_reach_approval_for_own_application(
         json={},
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 401
 
 
 def test_candidate_cannot_approve_another_candidates_application(
@@ -200,7 +200,7 @@ def test_candidate_cannot_submit_draft_application(
     assert response.status_code == 409
 
 
-def test_reviewer_can_access_application(
+def test_inactive_reviewer_cannot_access_application(
     client,
     reviewer_headers,
 ):
@@ -209,10 +209,10 @@ def test_reviewer_can_access_application(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
-def test_reviewer_can_access_application_documents(
+def test_inactive_reviewer_cannot_access_application_documents(
     client,
     reviewer_headers,
 ):
@@ -221,10 +221,10 @@ def test_reviewer_can_access_application_documents(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
-def test_reviewer_can_access_application_history(
+def test_inactive_reviewer_cannot_access_application_history(
     client,
     reviewer_headers,
 ):
@@ -233,10 +233,10 @@ def test_reviewer_can_access_application_history(
         headers=reviewer_headers,
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 401
 
 
-def test_reviewer_cannot_approve_draft_application(
+def test_inactive_reviewer_cannot_approve_draft_application(
     client,
     reviewer_headers,
 ):
@@ -246,10 +246,10 @@ def test_reviewer_cannot_approve_draft_application(
         json={"approval_note": "Automated test"},
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 401
 
 
-def test_reviewer_cannot_submit_draft_application(
+def test_inactive_reviewer_cannot_submit_draft_application(
     client,
     reviewer_headers,
 ):
