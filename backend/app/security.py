@@ -1,9 +1,10 @@
 from datetime import datetime, timedelta, timezone
+import hmac
 
 import jwt
 from pwdlib import PasswordHash
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -51,9 +52,11 @@ def create_access_token(user: User) -> str:
 
 
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(
         bearer_scheme
     ),
+    x_automation_token: str | None = Header(default=None, alias="X-CareerPilot-Automation-Key"),
     db: Session = Depends(get_db),
 ) -> User:
     unauthorized = HTTPException(
@@ -61,6 +64,39 @@ def get_current_user(
         detail="Authentication required or token is invalid",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+    # The machine credential is deliberately limited to discovery and
+    # matching routes. It cannot authenticate to profile, application,
+    # document, or administrative endpoints.
+    if x_automation_token is not None:
+        configured_token = settings.AUTOMATION_API_TOKEN
+        allowed_path = (
+            request.url.path == "/discovery/run"
+            or request.url.path.startswith("/matches/")
+        )
+        if (
+            not configured_token
+            or not allowed_path
+            or not hmac.compare_digest(x_automation_token, configured_token)
+        ):
+            raise unauthorized
+
+        requested_id = (
+            request.query_params.get("candidate_id")
+            if request.url.path == "/discovery/run"
+            else request.path_params.get("candidate_id")
+        )
+        if requested_id is not None and str(requested_id) != str(settings.AUTOMATION_CANDIDATE_ID):
+            raise HTTPException(status_code=403, detail="Automation token is not authorized for this candidate")
+
+        user = db.query(User).filter(
+            User.role == "candidate",
+            User.candidate_id == settings.AUTOMATION_CANDIDATE_ID,
+            User.is_active.is_(True),
+        ).first()
+        if user is None:
+            raise unauthorized
+        return user
 
     if credentials is None:
         raise unauthorized

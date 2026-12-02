@@ -42,3 +42,11 @@ def test_invalid_token_expiry_is_rejected(expiry):
             JWT_ALGORITHM="HS256",
             ACCESS_TOKEN_EXPIRE_MINUTES=expiry,
         )
+
+
+def test_automation_token_must_be_at_least_32_characters():
+    with pytest.raises(ValidationError):
+        Settings(
+            JWT_SECRET_KEY="a" * 40,
+            AUTOMATION_API_TOKEN="too-short",
+        )

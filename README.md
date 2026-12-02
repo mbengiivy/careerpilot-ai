@@ -115,6 +115,12 @@ docker compose down
 
 Avoid `docker compose down -v` unless you intentionally want to delete persistent volumes.
 
+## Daily n8n Discovery Automation
+
+The backend supports a dedicated machine credential for the existing n8n discovery workflow. Configure `AUTOMATION_API_TOKEN` (at least 32 characters) and `AUTOMATION_CANDIDATE_ID` in the local `.env`; generate a token with `openssl rand -hex 32`. Store the same token in an n8n Header Auth credential using header name `X-CareerPilot-Automation-Key`. The credential is restricted to discovery and matching endpoints for the configured candidate and cannot access candidate, application, document, or administrative endpoints. Do not put the token in workflow URLs or export it into Git.
+
+The workflow should call `POST /discovery/run?candidate_id=2`, then `POST /matches/2` when the configured candidate profile is 2. Keep the candidate ID consistent with `AUTOMATION_CANDIDATE_ID`.
+
 ## Application Documents and Approval
 
 CareerPilot currently generates DOCX application documents using deterministic templates and the candidate's stored profile and vacancy details. It does not call an external AI provider and does not require an AI API key. Generated documents must be reviewed by the candidate before requesting approval.

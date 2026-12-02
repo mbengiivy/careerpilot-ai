@@ -24,6 +24,8 @@ os.environ["JWT_SECRET_KEY"] = (
 )
 os.environ["JWT_ALGORITHM"] = "HS256"
 os.environ["ACCESS_TOKEN_EXPIRE_MINUTES"] = "60"
+os.environ["AUTOMATION_API_TOKEN"] = "test-automation-token-" + ("x" * 32)
+os.environ["AUTOMATION_CANDIDATE_ID"] = "2"
 
 os.environ["AUTH_CANDIDATE_ID"] = "2"
 os.environ["AUTH_CANDIDATE_EMAIL"] = "candidate@test.example"
