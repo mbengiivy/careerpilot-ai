@@ -5,7 +5,7 @@ import {
   Menu, X, MapPin, Clock3, LogOut, RefreshCw, ExternalLink, Sparkles,
 } from "lucide-react";
 import {
-  createApplicationFromMatch, decideApplication, generateApplicationDocument,
+  createApplicationFromMatch, decideApplication, downloadApplicationDocument, generateApplicationDocument,
   getApplications, getApplicationDocuments, getCandidate, getJobs, getMatches,
   requestApplicationApproval, type Application, type ApplicationDocument,
   type CandidateProfile, type Job, type JobMatch,
@@ -214,6 +214,7 @@ export default function Dashboard({ candidateId, onLogout }: DashboardProps) {
                 <FileText size={15} />
                 <span>{doc.document_type === "tailored_cv" ? "Tailored CV" : doc.document_type === "tailored_cover_letter" ? "Cover letter" : doc.filename}</span>
                 <small>{doc.filename}</small>
+                <button className="document-download" disabled={actionId === doc.id} onClick={() => void runAction(doc.id, () => downloadApplicationDocument(application.id, doc.id, doc.filename))}>Download</button>
               </div>
             ))}
           </div>
