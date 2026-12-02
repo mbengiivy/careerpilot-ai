@@ -184,3 +184,25 @@ def test_automation_token_is_required_for_machine_access(client):
     response = client.post("/discovery/run?candidate_id=2")
 
     assert response.status_code == 401
+
+
+def test_automation_token_can_recalculate_matches_for_configured_candidate(
+    client,
+):
+    response = client.post(
+        "/matches/2",
+        headers={"X-CareerPilot-Automation-Key": "test-automation-token-" + ("x" * 32)},
+    )
+
+    assert response.status_code == 200
+
+
+def test_automation_token_cannot_recalculate_another_candidates_matches(
+    client,
+):
+    response = client.post(
+        "/matches/1",
+        headers={"X-CareerPilot-Automation-Key": "test-automation-token-" + ("x" * 32)},
+    )
+
+    assert response.status_code == 403
