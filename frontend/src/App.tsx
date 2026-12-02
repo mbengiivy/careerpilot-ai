@@ -1,6 +1,6 @@
 
 import { useEffect, useState } from "react";
-import { LogOut, ShieldCheck } from "lucide-react";
+import { LogOut } from "lucide-react";
 import Dashboard from "./Dashboard";
 import Login from "./Login";
 import { getCurrentUser, logout, type CurrentUser } from "./api";
@@ -49,32 +49,17 @@ export default function App() {
     return <Login onAuthenticated={setUser} />;
   }
 
-  if (user.role === "reviewer") {
+  if (user.role !== "candidate" || user.candidate_id === null) {
     return (
       <main className="reviewer-page">
-        <header className="reviewer-header">
-          <div className="login-brand">
-            <div className="login-brand-icon">
-              <ShieldCheck size={22} />
-            </div>
-            <span>CareerPilot</span>
-          </div>
+        <section className="reviewer-welcome">
+          <p className="eyebrow">RESTRICTED ACCOUNT</p>
+          <h1>Candidate workspace only.</h1>
+          <p>This account is reserved for private administration and cannot access the candidate workspace.</p>
           <button className="reviewer-logout" onClick={handleLogout}>
             <LogOut size={17} />
             Sign out
           </button>
-        </header>
-
-        <section className="reviewer-welcome">
-          <p className="eyebrow">REVIEWER WORKSPACE</p>
-          <h1>Welcome back.</h1>
-          <p>
-            Signed in as <strong>{user.email}</strong>.
-          </p>
-          <div className="reviewer-notice">
-            Your reviewer workspace will be added in Milestone 16.7.
-            Your reviewer account is authenticated and ready.
-          </div>
         </section>
       </main>
     );
