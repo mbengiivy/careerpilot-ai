@@ -50,7 +50,7 @@ from app.models.application_document import ApplicationDocument
 from app.models.application_status_history import ApplicationStatusHistory
 from app.models.resume_details import CandidateResumeDetails
 from app.models.user import User
-from app.security import hash_password
+from app.security import create_access_token, hash_password
 
 
 # main.py creates tables and bootstraps users during import.
@@ -134,7 +134,7 @@ def test_database():
                     ),
                     role="reviewer",
                     candidate_id=None,
-                    is_active=True,
+                    is_active=False,
                 ),
             ]
         )
@@ -294,18 +294,12 @@ def candidate_token(client):
 
 
 @pytest.fixture
-def reviewer_token(client):
-    response = client.post(
-        "/auth/login",
-        json={
-            "email": "reviewer@test.example",
-            "password": "ReviewerTestPassword123!",
-        },
-    )
-
-    assert response.status_code == 200
-
-    return response.json()["access_token"]
+def reviewer_token(test_database):
+    # Simulate a previously issued reviewer token. The account is inactive,
+    # so protected endpoints must reject it even if a token already exists.
+    with SessionLocal() as db:
+        reviewer = db.get(User, 2)
+        return create_access_token(reviewer)
 
 
 @pytest.fixture
