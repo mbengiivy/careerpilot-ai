@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Activity, ArrowUpRight, BriefcaseBusiness, CheckCircle2, ChevronRight,
-  FileText, LayoutDashboard, Search, Settings, Target, UserRound, Bell,
+  ArrowUpRight, BriefcaseBusiness, CheckCircle2, ChevronRight,
+  FileText, LayoutDashboard, Search, Target, UserRound, Bell,
   Menu, X, MapPin, Clock3, LogOut, RefreshCw, ExternalLink, Sparkles,
 } from "lucide-react";
 import {
