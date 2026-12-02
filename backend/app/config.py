@@ -18,6 +18,8 @@ class Settings(BaseSettings):
         ge=5,
         le=1440,
     )
+    AUTOMATION_API_TOKEN: str | None = Field(default=None, min_length=32)
+    AUTOMATION_CANDIDATE_ID: int = Field(default=2, ge=1)
 
 
 settings = Settings()
