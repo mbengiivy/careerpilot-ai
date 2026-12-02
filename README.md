@@ -1,11 +1,12 @@
 
 # CareerPilot AI
 
-An AI-powered job discovery and application automation platform built with n8n, Python, OpenAI and PostgreSQL, featuring intelligent job matching, tailored application generation and human-in-the-loop approval.
+A personal job discovery and application preparation platform built with Python, FastAPI, PostgreSQL and n8n. It includes job matching, deterministic DOCX application documents and candidate-controlled approval.
 
 ## Technology Stack
 
 - Backend: Python, FastAPI
+- Frontend: React, TypeScript and Vite
 - Database: PostgreSQL 17
 - Workflow automation: n8n
 - Containerisation: Docker and Docker Compose
@@ -55,7 +56,7 @@ Configure environment variables:
 cp .env.example .env
 ```
 
-Edit `.env` and supply the required credentials and secrets. For job-specific CV relevance ranking, set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` (defaults to `gpt-4.1-mini`). Never commit `.env` to Git.
+Edit `.env` and supply the required credentials and secrets. No external AI API key is required for the current template-based document generation. Never commit `.env` to Git.
 
 Start the application:
 
@@ -114,11 +115,11 @@ docker compose down
 
 Avoid `docker compose down -v` unless you intentionally want to delete persistent volumes.
 
-## Job-Tailored CV Generation
+## Application Documents and Approval
 
-CareerPilot uses the OpenAI API to rank the candidate's existing experience, projects, skills and certifications against each job description. The generated DOCX is assembled from the candidate's stored profile content; the model selects and orders source entries but does not create new achievements or qualifications. A candidate must review the generated document before requesting application approval.
+CareerPilot currently generates DOCX application documents using deterministic templates and the candidate's stored profile and vacancy details. It does not call an external AI provider and does not require an AI API key. Generated documents must be reviewed by the candidate before requesting approval.
 
-The relevant candidate profile and job description are sent to the configured OpenAI API for this ranking step. Configure your own API key in the local `.env` file. Do not paste the key into GitHub or a chat. CV generation returns a clear configuration error when the key is missing; it does not silently fall back to a generic template.
+The candidate uses one account to manage their profile, prepare applications, and approve or reject their own pending applications. CareerPilot does not submit applications to employers automatically; the candidate opens the employer's application page and records submission manually.
 
 ## Testing
 
