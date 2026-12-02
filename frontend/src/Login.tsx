@@ -26,7 +26,11 @@ export default function Login({ onAuthenticated }: LoginProps) {
       const user = await getCurrentUser(result.access_token);
 
       if (!user.is_active) {
-        throw new Error("This account is inactive. Contact your reviewer.");
+        throw new Error("This account is inactive. Contact support.");
+      }
+
+      if (user.role !== "candidate" || user.candidate_id === null) {
+        throw new Error("This account does not have access to the candidate workspace.");
       }
 
       onAuthenticated(user);
