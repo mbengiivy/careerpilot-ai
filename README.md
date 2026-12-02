@@ -55,7 +55,7 @@ Configure environment variables:
 cp .env.example .env
 ```
 
-Edit `.env` and supply the required credentials and secrets. Never commit `.env` to Git.
+Edit `.env` and supply the required credentials and secrets. For job-specific CV relevance ranking, set `OPENAI_API_KEY` and optionally `OPENAI_MODEL` (defaults to `gpt-4.1-mini`). Never commit `.env` to Git.
 
 Start the application:
 
@@ -113,6 +113,12 @@ docker compose down
 ```
 
 Avoid `docker compose down -v` unless you intentionally want to delete persistent volumes.
+
+## Job-Tailored CV Generation
+
+CareerPilot uses the OpenAI API to rank the candidate's existing experience, projects, skills and certifications against each job description. The generated DOCX is assembled from the candidate's stored profile content; the model selects and orders source entries but does not create new achievements or qualifications. A candidate must review the generated document before requesting application approval.
+
+The relevant candidate profile and job description are sent to the configured OpenAI API for this ranking step. Configure your own API key in the local `.env` file. Do not paste the key into GitHub or a chat. CV generation returns a clear configuration error when the key is missing; it does not silently fall back to a generic template.
 
 ## Testing
 
