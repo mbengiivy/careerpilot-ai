@@ -133,7 +133,7 @@ def test_candidate_can_reach_approval_for_own_application(
         json={},
     )
 
-    assert response.status_code == 401
+    assert response.status_code == 409
 
 
 def test_candidate_cannot_approve_another_candidates_application(
@@ -259,4 +259,4 @@ def test_inactive_reviewer_cannot_submit_draft_application(
         json={"submission_reference": "TEST-REFERENCE"},
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 401
