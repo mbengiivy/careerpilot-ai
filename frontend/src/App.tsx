@@ -65,5 +65,5 @@ export default function App() {
     );
   }
 
-  return <Dashboard />;
+  return <Dashboard candidateId={user.candidate_id} onLogout={handleLogout} />;
 }
