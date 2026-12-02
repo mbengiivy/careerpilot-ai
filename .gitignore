@@ -18,3 +18,6 @@ documents/base_cv/*
 !documents/base_cv/.gitkeep
 documents/generated/*
 !documents/generated/.gitkeep
+
+# Local database backups
+/backups/
