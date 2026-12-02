@@ -114,6 +114,27 @@ def test_database():
         db.add_all([candidate_one, candidate_two])
         db.flush()
 
+        db.add(
+            CandidateResumeDetails(
+                candidate_id=2,
+                experience=[
+                    {
+                        "role": "Cloud Support Associate Intern",
+                        "company": "Example Cloud",
+                        "dates": "2026",
+                        "achievements": ["Resolved cloud support cases."],
+                    }
+                ],
+                education=[
+                    {"qualification": "Bachelor of IT", "institution": "Test University"}
+                ],
+                projects=[
+                    {"name": "Observability Lab", "description": ["Built a monitoring lab."]}
+                ],
+                professional_links={},
+            )
+        )
+
         db.add_all(
             [
                 User(
