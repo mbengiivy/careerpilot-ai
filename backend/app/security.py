@@ -139,10 +139,35 @@ def authorize_application_access(
     )
 
     if is_decision_endpoint:
-        if current_user.role != "reviewer":
+        # Reviewers retain administrative access. Candidates may make
+        # approval decisions only on applications they personally own.
+        if current_user.role == "reviewer":
+            return current_user
+
+        if current_user.candidate_id is None:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only reviewers can approve or reject applications",
+                detail="This account is not linked to a candidate profile",
+            )
+
+        application_id = request.path_params.get("application_id")
+        if application_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Application access denied",
+            )
+
+        application = db.get(Application, int(application_id))
+        if application is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Application not found",
+            )
+
+        if application.candidate_id != current_user.candidate_id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot approve or reject another candidate's application",
             )
 
         return current_user
