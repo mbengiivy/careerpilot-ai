@@ -179,6 +179,26 @@ export function decideApplication(
   });
 }
 
+export async function downloadApplicationDocument(applicationId: number, documentId: number, filename: string): Promise<void> {
+  const token = sessionStorage.getItem("careerpilot_token");
+  const response = await fetch("/applications/" + applicationId + "/documents/" + documentId + "/download", {
+    headers: token ? { Authorization: "Bearer " + token } : {},
+  });
+  if (!response.ok) {
+    if (response.status === 401) sessionStorage.removeItem("careerpilot_token");
+    throw new Error(response.status === 404 ? "The document file could not be found." : "Download failed (" + response.status + ").");
+  }
+  const file = await response.blob();
+  const url = window.URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.URL.revokeObjectURL(url);
+}
+
 export function logout(): void {
   sessionStorage.removeItem("careerpilot_token");
 }
