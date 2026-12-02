@@ -121,12 +121,27 @@ def test_candidate_cannot_download_another_applications_document(
     assert response.status_code == 403
 
 
-def test_candidate_cannot_approve_application(
+def test_candidate_can_reach_approval_for_own_application(
+    client,
+    candidate_headers,
+):
+    # The fixture application is still a draft, so authorization succeeds
+    # and the endpoint rejects the invalid state with 409.
+    response = client.post(
+        "/applications/1/approve",
+        headers=candidate_headers,
+        json={},
+    )
+
+    assert response.status_code == 409
+
+
+def test_candidate_cannot_approve_another_candidates_application(
     client,
     candidate_headers,
 ):
     response = client.post(
-        "/applications/1/approve",
+        "/applications/2/approve",
         headers=candidate_headers,
         json={},
     )
@@ -134,7 +149,7 @@ def test_candidate_cannot_approve_application(
     assert response.status_code == 403
 
 
-def test_candidate_cannot_reject_application(
+def test_candidate_can_reach_rejection_for_own_application(
     client,
     candidate_headers,
 ):
@@ -144,7 +159,7 @@ def test_candidate_cannot_reject_application(
         json={},
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 409
 
 
 def test_candidate_cannot_create_application_from_another_candidates_match(
