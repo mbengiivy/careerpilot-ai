@@ -37,6 +37,7 @@ def _sync_account(
     password: str,
     role: str,
     candidate_id: int | None,
+    is_active: bool = True,
 ) -> None:
     email = email.strip().lower()
 
@@ -50,7 +51,7 @@ def _sync_account(
     user.email = email
     user.role = role
     user.candidate_id = candidate_id
-    user.is_active = True
+    user.is_active = is_active
 
     if not verify_password(password, user.hashed_password):
         user.hashed_password = hash_password(password)
@@ -138,6 +139,7 @@ def bootstrap_auth_users() -> None:
                 password=candidate_password,
                 role="candidate",
                 candidate_id=candidate_id,
+                is_active=True,
             )
 
             # Find the existing reviewer account instead of creating
@@ -173,7 +175,7 @@ def bootstrap_auth_users() -> None:
                     hashed_password=hash_password(reviewer_password),
                     role="reviewer",
                     candidate_id=None,
-                    is_active=True,
+                    is_active=False,
                 )
                 db.add(reviewer_user)
                 db.flush()
@@ -185,6 +187,7 @@ def bootstrap_auth_users() -> None:
                 password=reviewer_password,
                 role="reviewer",
                 candidate_id=None,
+                is_active=False,
             )
 
             db.commit()
