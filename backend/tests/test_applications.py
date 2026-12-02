@@ -279,3 +279,33 @@ def test_inactive_reviewer_cannot_submit_draft_application(
     )
 
     assert response.status_code == 401
+
+
+def test_single_candidate_account_can_approve_own_pending_application(
+    client,
+    candidate_headers,
+):
+    from app.database import SessionLocal
+    from app.models.application import Application
+
+    with SessionLocal() as db:
+        application = db.get(Application, 1)
+        application.status = "pending_approval"
+        db.commit()
+
+    response = client.post(
+        "/applications/1/approve",
+        headers=candidate_headers,
+        json={"approval_note": "Reviewed and approved by candidate"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "approved"
+
+    # Restore the fixture state so this test does not affect other cases.
+    with SessionLocal() as db:
+        application = db.get(Application, 1)
+        application.status = "draft"
+        application.approved_at = None
+        application.approval_note = None
+        db.commit()
