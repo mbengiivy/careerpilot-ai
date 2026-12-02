@@ -179,6 +179,13 @@ export function decideApplication(
   });
 }
 
+export function recordApplicationSubmission(applicationId: number): Promise<Application> {
+  return apiRequest<Application>("/applications/" + applicationId + "/submit", {
+    method: "POST",
+    body: JSON.stringify({ submission_reference: null }),
+  });
+}
+
 export async function downloadApplicationDocument(applicationId: number, documentId: number, filename: string): Promise<void> {
   const token = sessionStorage.getItem("careerpilot_token");
   const response = await fetch("/applications/" + applicationId + "/documents/" + documentId + "/download", {
