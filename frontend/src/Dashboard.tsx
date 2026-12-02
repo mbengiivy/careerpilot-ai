@@ -218,7 +218,7 @@ export default function Dashboard({ candidateId, onLogout }: DashboardProps) {
             {docs.map((doc) => (
               <div className="document-row" key={doc.id}>
                 <FileText size={15} />
-                <span>{doc.document_type === "tailored_cv" ? "Tailored CV" : doc.document_type === "tailored_cover_letter" ? "Cover letter" : doc.filename}</span>
+                <span>{doc.document_type === "tailored_cv" ? "Job-tailored CV" : doc.document_type === "tailored_cover_letter" ? "Cover letter" : doc.filename}</span>
                 <small>{doc.filename}</small>
                 <button className="document-download" disabled={actionId === doc.id} onClick={() => void runAction(doc.id, () => downloadApplicationDocument(application.id, doc.id, doc.filename))}>Download</button>
               </div>
@@ -303,7 +303,7 @@ export default function Dashboard({ candidateId, onLogout }: DashboardProps) {
         <section className="application-stack">
           <div className="section-kicker">YOUR GENERATED FILES</div>
           <h3>Application documents</h3>
-          <p className="welcome-subtitle">Current CV and cover-letter files are generated from deterministic templates, not job-specific AI tailoring. Download and review each file carefully before using it.</p>
+          <p className="welcome-subtitle">CVs are tailored to each vacancy by ranking your verified experience, projects, skills and certifications against the job description. Your original facts are preserved; download and review every document before using it.</p>
           {applications.filter((item) => (documents[item.id] || []).length > 0).map(renderApplication)}
           {!applications.some((item) => (documents[item.id] || []).length > 0) && <div className="panel empty-state">No generated documents yet. Start by preparing an application from one of your matches.</div>}
         </section>
